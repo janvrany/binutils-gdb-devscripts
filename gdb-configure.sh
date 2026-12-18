@@ -25,6 +25,7 @@ test -f "${GDB_SRC}/gdb/MAINTAINERS" || error "Not a GDB source directory: ${GDB
 : ${CC:="$(which ccache > /dev/null && echo 'ccache ')gcc"}
 : ${CXX:="$(which ccache > /dev/null && echo 'ccache ')g++"}
 : ${CFLAGS:="-fno-inline -g -O0 -fvar-tracking-assignments -fdiagnostics-color=always -fmax-errors=1 -fsanitize=address -Wno-error=calloc-transposed-args"}
+: ${LD:="ld"}
 : ${CXXFLAGS:="${CFLAGS} -fdiagnostics-all-candidates -D_GLIBCXX_DEBUG=1 -D_GLIBCXX_DEBUG_PEDANTIC=1 -D_GLIBCXX_SANITIZE_VECTOR=1"}
 : ${LDFLAGS:="-fsanitize=address"}
 
@@ -39,12 +40,24 @@ case "$(uname -m)" in
 		;;
 esac
 
+# Use ldd or gold if available
+if which ldd > /dev/null; then
+    LD=ldd
+    CFLAGS+=" -fuse-ld=lld"
+    CXXFLAGS+=" -fuse-ld=lld"
+elif which gold > /dev/null; then
+    LD=gold
+    LDFLAGS+=" --threads --thread-count,$(nproc)"
+    CFLAGS+=" -fuse-ld=gold -Wl,--threads -Wl,--thread-count,$(nproc)"
+    CXXFLAGS+=" -fuse-ld=gold -Wl,--threads -Wl,--thread-count,$(nproc)"
+fi
+
 src=$(realpath "${GDB_SRC}" --relative-to="${GDB_BLD}")
 mkdir -p "${GDB_BLD}"
 
 (cd "${GDB_BLD}" && \
 	"${src}/configure"  \
-		"CC=${CC}" "CXX=${CXX}" "CFLAGS=$CFLAGS" "CXXFLAGS=$CXXFLAGS" "LDFLAGS=$LDFLAGS" \
+		"CC=${CC}" "CXX=${CXX}" LD="${LD}" "CFLAGS=$CFLAGS" "CXXFLAGS=$CXXFLAGS" "LDFLAGS=$LDFLAGS" \
 		"--prefix=$(mktemp -d)" \
 		'--disable-binutils' \
 		'--disable-gold' \

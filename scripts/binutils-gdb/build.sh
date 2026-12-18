@@ -99,12 +99,25 @@ CXXFLAGS="-O2 -g"
 LDFLAGS=""
 CC="cc"
 CXX="c++"
+LD="ld"
 
 # Add compiler-specific flags if needed
 major=$($CC -dumpversion | sed -e 's#\..*$##g')
 if [ "$major" -ge 14 ]; then
     CFLAGS+=" -Wno-error=array-bounds -Wno-error=nonnull"
     CXXFLAGS+=" -Wno-error=array-bounds -Wno-error=nonnull"
+fi
+
+# Use ldd or gold if available
+if which ldd > /dev/null; then
+    LD=ldd
+    CFLAGS+=" -fuse-ld=lld"
+    CXXFLAGS+=" -fuse-ld=lld"
+elif which gold > /dev/null; then
+    LD=gold
+    LDFLAGS+=" --threads --thread-count,$(nproc)"
+    CFLAGS+=" -fuse-ld=gold -Wl,--threads -Wl,--thread-count,$(nproc)"
+    CXXFLAGS+=" -fuse-ld=gold -Wl,--threads -Wl,--thread-count,$(nproc)"
 fi
 
 # Add -fsanitize-address except for some targets when it is known
@@ -134,6 +147,7 @@ export CXXFLAGS
 export LDFLAGS
 export CC
 export CXX
+export LD
 
 # To make GDB find libcc1.so
 export LD_LIBRARY_PATH="/usr/lib/gcc/x86_64-linux-gnu/11:${LD_LIBRARY_PATH:-}"
